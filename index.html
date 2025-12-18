@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Suivi Température</title>
+
+  <!-- Tailwind + DaisyUI -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body class="bg-base-200 min-h-screen flex justify-center p-4">
+  <div class="w-full max-w-[320px] bg-base-100 rounded-xl shadow p-4 space-y-4">
+
+    <h1 class="text-lg font-bold text-center">Suivi de température</h1>
+
+    <!-- Form -->
+    <div class="space-y-2">
+      <input id="dateInput" type="date" class="input input-bordered w-full" />
+      <input id="tempInput" type="number" step="0.1" placeholder="Température (°C)" class="input input-bordered w-full" />
+      <button id="addBtn" class="btn btn-primary w-full">Ajouter / Mettre à jour</button>
+    </div>
+
+    <!-- List -->
+    <div class="space-y-1" id="list"></div>
+
+    <!-- Chart -->
+    <div class="bg-base-100 rounded-lg p-2">
+      <canvas id="chart"></canvas>
+    </div>
+
+  </div>
+
+<script>
+const STORAGE_KEY = "temperatures";
+let temps = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+
+const dateInput = document.getElementById("dateInput");
+const tempInput = document.getElementById("tempInput");
+const list = document.getElementById("list");
+
+const ctx = document.getElementById("chart").getContext("2d");
+let chart;
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(temps));
+}
+
+function sortedEntries() {
+  return Object.entries(temps).sort((a, b) => a[0].localeCompare(b[0]));
+}
+
+function renderList() {
+  list.innerHTML = "";
+
+  const entries = sortedEntries();
+
+  entries.forEach(([date, temp], index) => {
+    let highlight = false;
+
+    if (index > 0) {
+      const prevTemp = entries[index - 1][1];
+      if (Math.abs(temp - prevTemp) >= 0.3) highlight = true;
+    }
+
+    const row = document.createElement("div");
+    row.className = `
+      flex justify-between items-center p-2 rounded
+      ${highlight ? "bg-warning/20 text-warning-content" : "bg-base-200"}
+    `;
+
+    row.innerHTML = `
+      <span class="text-sm">${date}</span>
+      <input
+        type="number"
+        step="0.1"
+        value="${temp}"
+        class="input input-xs w-20"
+        data-date="${date}"
+      />
+    `;
+
+    row.querySelector("input").addEventListener("change", (e) => {
+      temps[date] = parseFloat(e.target.value);
+      save();
+      render();
+    });
+
+    list.appendChild(row);
+  });
+}
+
+function renderChart() {
+  const entries = sortedEntries();
+  const labels = entries.map(e => e[0]);
+  const data = entries.map(e => e[1]);
+
+  const colors = data.map((temp, i) => {
+    if (i === 0) return "#38bdf8";
+    return Math.abs(temp - data[i - 1]) >= 0.3 ? "#f97316" : "#38bdf8";
+  });
+
+  if (chart) chart.destroy();
+
+  chart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels,
+      datasets: [{
+        label: "Température (°C)",
+        data,
+        borderColor: "#38bdf8",
+        pointBackgroundColor: colors,
+        tension: 0.3
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false }
+      },
+      scales: {
+        y: {
+          ticks: { stepSize: 0.1 }
+        }
+      }
+    }
+  });
+}
+
+function render() {
+  renderList();
+  renderChart();
+}
+
+document.getElementById("addBtn").addEventListener("click", () => {
+  const date = dateInput.value;
+  const temp = parseFloat(tempInput.value);
+
+  if (!date || isNaN(temp)) return;
+
+  temps[date] = temp;
+  save();
+  render();
+
+  tempInput.value = "";
+});
+
+render();
+</script>
+
+</body>
+</html>
